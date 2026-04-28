@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="안정성 비율 — Stability Ratios — 재무 학습 인터랙티브 앱">
+<meta name="theme-color" content="#080f1e">
+<title>안정성 비율 — Stability Ratios</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800;900&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7/babel.min.js"></script>
+
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #080f1e;
+    font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont,
+                 "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    color: #f1f5f9;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  #root { min-height: 100vh; }
+  /* 초기 로딩 화면 (Babel이 JSX 컴파일하기 전 잠깐 보임) */
+  .__boot {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #475569;
+    font-size: 13px;
+    letter-spacing: 0.5px;
+  }
+</style>
+</head>
+<body>
+<div id="root"><div class="__boot">불러오는 중...</div></div>
+
+<script type="text/babel" data-presets="react">
+const { useCallback, useState } = React;
+
+// ─── STAB CARDS ──────────────────────────────────────────────────────────────
+const STAB_CARDS = [
+  {
+    section: "유동", sectionColor: "#4ade80",
+    group: "유동비율 (Current Ratio)", groupDesc: "1년 이내 단기부채 상환 능력",
+    name: "유동비율 (Current Ratio)", emoji: "💧",
+    desc: "1년 이내에 현금화할 수 있는 자산(유동자산)이 1년 이내에 갚아야 하는 빚(유동부채)에 비해 얼마나 많은지를 나타내는 단기 안정성의 핵심 지표입니다. 재무상태표의 시점(저량) 데이터를 사용하므로, 비율분석 시 기초·기말 평균값을 쓰는 것이 정확합니다. 200% 이상이면 양호하다고 봅니다.",
+    analogy: "편의점 사장님이 당장 다음 달 갚아야 할 외상값이 100만원인데, 매대의 즉시 처분 가능한 상품과 통장 잔고가 200만원 있다면 유동비율은 200%입니다. 빚을 다 갚고도 100만원이 남는 여유 상태입니다.",
+    point: "200% 이상이면 안정적이지만 너무 높으면 자산이 비효율적으로 묶여 있다는 의미일 수 있습니다. 슈퍼마켓처럼 현금 회전이 빠른 업종은 100% 이하여도 정상입니다.",
+    formula: "유동비율 = (유동자산 ÷ 유동부채) × 100",
+  },
+  {
+    section: "당좌", sectionColor: "#4ade80",
+    group: "당좌비율 (Quick Ratio)", groupDesc: "재고를 뺀 더 보수적인 단기 상환 능력",
+    name: "당좌비율 (Quick Ratio)", emoji: "⚡",
+    desc: "유동비율보다 한 단계 더 엄격한 단기 안정성 지표입니다. 유동자산에서 재고자산을 뺀 당좌자산만으로 단기 부채를 갚을 수 있는지를 봅니다. 재고자산은 실제로 팔리기까지 시간이 걸리고 안 팔릴 수도 있어 즉시 현금화가 어렵기 때문에 분자에서 제외합니다. 100% 이상이면 양호합니다.",
+    analogy: "치킨집의 창고에 닭과 튀김가루가 잔뜩 쌓여 있어도 당장 그것을 현금으로 바꾸긴 어렵습니다. 그래서 진짜 위급할 때 쓸 수 있는 통장 잔고와 받을 외상값(매출채권)만으로 단기 빚을 갚을 수 있는지를 따져봅니다.",
+    point: "유동비율과 당좌비율의 차이가 크다면 유동자산 중 재고 비중이 크다는 신호입니다. 제조업처럼 재고가 많은 업종은 두 비율의 격차가 크게 나타납니다.",
+    formula: "당좌비율 = (당좌자산 ÷ 유동부채) × 100  (당좌자산 = 유동자산 – 재고자산)",
+  },
+  {
+    section: "부채", sectionColor: "#f87171",
+    group: "부채비율 (Debt-to-Equity)", groupDesc: "빌린 돈 대비 내 돈의 비율",
+    name: "부채비율 (Debt-to-Equity Ratio)", emoji: "⚖️",
+    desc: "기업이 빌린 돈(총부채)이 자기 돈(자기자본)에 비해 얼마나 많은지를 보여주는 자본 구조의 핵심 지표입니다. 자기자본은 주주가 납입한 자본금과 그동안 쌓인 이익잉여금의 합으로, '진짜 내 돈'이며, 부채는 갚아야 할 '남의 돈'입니다. 비율이 높을수록 빌린 돈으로 사업하는 비중이 크고 재무 위험이 높습니다. 100% 이하면 양호합니다.",
+    analogy: "5억짜리 아파트를 살 때 내 돈 2억(자기자본)에 은행 대출 4억(부채)을 받았다면 부채비율은 200%입니다. 내 돈 1원당 빌린 돈 2원으로 자산을 굴리는 셈이며, 집값이 떨어지면 손실이 자기자본부터 잠식합니다.",
+    point: "부채비율이 낮을수록 이자 부담이 적고 재무 안정성이 높습니다. 단, 은행·증권사처럼 자금조달업이 본업인 금융업은 부채비율이 매우 높아도 정상으로 봅니다.",
+    formula: "부채비율 = (총부채 ÷ 자기자본) × 100",
+  },
+  {
+    section: "자본", sectionColor: "#60a5fa",
+    group: "자기자본비율 (Equity Ratio)", groupDesc: "총자산 중 내 돈의 비중",
+    name: "자기자본비율 (Equity Ratio)", emoji: "🏦",
+    desc: "기업이 보유한 전체 자산 중에서 자기자본이 차지하는 비율입니다. 부채비율과 반대 방향으로 움직여, 자기자본비율이 높을수록 부채 의존도가 낮아 재무가 안정적입니다. 자기자본비율(총자산 기준)과 타인자본비율(부채/총자산)을 합치면 100%가 됩니다. 50% 이상이면 양호합니다.",
+    analogy: "10억짜리 아파트(총자산)를 샀는데 내 돈 6억(자기자본), 대출 4억(부채)이라면 자기자본비율은 60%입니다. '집값의 60%는 진짜 내 것'이라는 뜻이라 경기 침체에도 버틸 여력이 있습니다.",
+    point: "자기자본비율이 높으면 이자 부담이 적고, 경기침체 시 버틸 여력이 크며, 추가 대출도 유리합니다. 50% 이상이면 안정적, 30% 미만이면 주의가 필요합니다.",
+    formula: "자기자본비율 = (자기자본 ÷ 총자산) × 100",
+  },
+  {
+    section: "이자", sectionColor: "#fbbf24",
+    group: "이자보상비율 (Interest Coverage)", groupDesc: "영업이익으로 이자를 몇 배 갚는가",
+    name: "이자보상비율 (Interest Coverage Ratio)", emoji: "💰",
+    desc: "기업이 본업으로 벌어들인 영업이익으로 이자비용을 몇 배나 갚을 수 있는지를 나타내는 부채 부담 지표입니다. 빚이 많아도 수익이 충분히 나면 이자를 낼 수 있으므로, 이 비율은 자본 구조의 '여유도'를 측정합니다. 100%(1배) 이상이면 최소 기준 충족, 300% 이상이면 매우 안정적입니다.",
+    analogy: "치킨집 사장님이 한 달 장사로 영업이익 500만원을 벌고 대출 이자 100만원을 낸다면 이자보상비율은 500%입니다. 영업이익이 1/5로 줄어도 이자는 낼 수 있다는 뜻이라 이자 걱정이 거의 없습니다.",
+    point: "100% 미만이면 영업이익으로 이자조차 못 갚는 '좀비기업' 상태입니다. 다른 자산을 팔거나 추가 대출로 이자를 메워야 하므로 매우 위험합니다.",
+    formula: "이자보상비율 = (영업이익 ÷ 이자비용) × 100",
+  },
+  {
+    section: "고정", sectionColor: "#a78bfa",
+    group: "고정비율 (Fixed Asset Ratio)", groupDesc: "고정자산을 자기자본으로 감당하는가",
+    name: "고정비율 (Fixed Asset Ratio)", emoji: "🏗️",
+    desc: "건물·기계·설비 같은 비유동자산(고정자산)이 자기자본에 비해 얼마나 많은지를 보는 장기 안정성 지표입니다. 고정자산은 쉽게 현금화하기 어려우므로 가능하면 갚을 필요가 없는 자기자본으로 조달하는 것이 이상적이라는 원칙에 기반합니다. 100% 이하면 양호합니다.",
+    analogy: "치킨집 창업자가 자기 돈 1억으로 8천만원짜리 점포 보증금과 튀김기계를 마련했다면 고정비율은 80%로 안정적입니다. 반대로 자기 돈 1억인데 12억짜리 공장을 빚으로 산다면 경기가 나빠질 때 이자만 내다 무너지기 쉽습니다.",
+    point: "100% 초과는 고정자산 일부를 빚으로 산 것입니다. 단, 산업 특성상 대규모 설비투자가 필수인 업종은 고정장기적합률을 함께 봐야 합니다.",
+    formula: "고정비율 = (고정자산 ÷ 자기자본) × 100",
+  },
+  {
+    section: "고정", sectionColor: "#a78bfa",
+    group: "고정장기적합률", groupDesc: "장기부채까지 포함한 완화된 고정자산 조달 지표",
+    name: "고정장기적합률 (Long-term Fixed Asset Ratio)", emoji: "🏛️",
+    desc: "고정비율보다 한 단계 완화된 지표로, 자기자본에 장기부채(1년 이상 후 갚는 빚)까지 포함해 고정자산을 감당할 수 있는지 봅니다. 공장처럼 수십 년 사용하는 자산은 장기 대출로 조달하는 것이 합리적이라는 원칙을 반영합니다. 100% 이하면 양호합니다.",
+    analogy: "아파트(고정자산) 12억짜리를 살 때 내 돈 10억(자기자본)과 20년 장기 주택담보대출 4억(장기부채)을 합쳐 14억의 장기 자금으로 조달했다면 고정장기적합률은 약 86%입니다. 단기 위협 없이 안정적으로 자산을 운용한다는 뜻입니다.",
+    point: "고정자산을 단기차입금으로 사면 위험합니다. 자산은 장기로 쓰는데 빚은 1년 안에 갚아야 하는 만기 미스매치가 부도의 원인이 되기 때문입니다.",
+    formula: "고정장기적합률 = 고정자산 ÷ (자기자본 + 장기부채) × 100",
+  },
+];
+const STAB_GROUPS = { "유동": 1, "당좌": 1, "부채": 1, "자본": 1, "이자": 1, "고정": 2 };
+const STAB_COLORS = { "유동": "#4ade80", "당좌": "#4ade80", "부채": "#f87171", "자본": "#60a5fa", "이자": "#fbbf24", "고정": "#a78bfa" };
+const STAB_STARTS = { "유동": 0, "당좌": 1, "부채": 2, "자본": 3, "이자": 4, "고정": 5 };
+
+// ─── LEARN SECTIONS ───────────────────────────────────────────────────────────
+const LEARN_SECTIONS = [
+  {
+    id: "intro", title: "안정성 비율이란?", icon: "🏛️",
+    content: [
+      { type: "text", body: "안정성 비율(Stability Ratios)이란 기업이 빌린 돈(부채)을 얼마나 잘 갚을 수 있는지, 재무적으로 얼마나 튼튼한지를 숫자로 보여주는 지표입니다. 쉽게 말해 '이 회사가 망할 위험은 없는가?'를 판단하는 척도이며, 은행이 대출을 결정할 때나 투자자가 투자 여부를 결정할 때 가장 먼저 확인하는 비율입니다." },
+      { type: "analogyBox", title: "🩺 안정성 비율 = 기업의 재무 건강검진표", body: "매출 100억이지만 빚이 500억인 회사와, 매출 50억이지만 빚이 10억인 회사 중 더 안전한 쪽은 후자입니다. 매출이 아무리 높아도 빚이 너무 많으면 언제든 위기가 옵니다. 안정성 비율은 이런 재무적 위험도를 객관적인 숫자로 비교할 수 있게 해줍니다." },
+      { type: "summaryTable", headers: ["관점", "비율", "핵심 질문"], rows: [
+        ["단기 안정성", "유동비율 / 당좌비율", "1년 이내 빚을 갚을 수 있는가?"],
+        ["장기 안정성 (자본구조)", "부채비율 / 자기자본비율", "빌린 돈과 내 돈의 비중이 적정한가?"],
+        ["장기 안정성 (이자부담)", "이자보상비율", "영업이익으로 이자를 감당할 수 있는가?"],
+        ["장기 안정성 (자산조달)", "고정비율 / 고정장기적합률", "고정자산을 안정적인 자금으로 샀는가?"],
+      ]},
+      { type: "tip", body: "재무상태표 항목(자산·부채·자본)은 시점(저량) 데이터입니다. 비율분석 시 정확도를 높이려면 기초·기말 평균값을 사용하세요. 예: 평균 자기자본 = (기초 자기자본 + 기말 자기자본) ÷ 2." },
+    ],
+  },
+  {
+    id: "ratios", title: "7가지 안정성 비율 카드", icon: "📚",
+    content: [
+      { type: "text", body: "이번 챕터에서 배울 7가지 안정성 비율을 카드로 한 장씩 살펴봅니다. 각 카드에서 정의·공식·일상 비유·실무 포인트를 함께 확인하세요. 단기 안정성(유동비율·당좌비율)부터 장기 안정성(부채비율·자기자본비율·이자보상비율·고정비율·고정장기적합률) 순으로 흐릅니다." },
+      { type: "carousel", cards: STAB_CARDS, groups: STAB_GROUPS, colors: STAB_COLORS, starts: STAB_STARTS },
+    ],
+  },
+  {
+    id: "current", title: "단기 안정성 — 유동비율 & 당좌비율", icon: "💧",
+    content: [
+      { type: "text", body: "단기 안정성은 1년 이내에 갚아야 하는 빚(유동부채)을 갚을 수 있는지를 보는 관점입니다. 핵심 지표는 유동비율과 당좌비율 두 가지입니다." },
+      { type: "equation", formula: "유동비율 = (유동자산 ÷ 유동부채) × 100", desc: "유동자산: 현금·단기예금·매출채권·재고자산 등. 유동부채: 단기차입금·매입채무·1년 내 만기 부채. 200% 이상이면 양호." },
+      { type: "equation", formula: "당좌비율 = (당좌자산 ÷ 유동부채) × 100  ※ 당좌자산 = 유동자산 – 재고자산", desc: "재고자산은 즉시 현금화가 어려워 분자에서 제외합니다. 100% 이상이면 양호." },
+      { type: "summaryTable", headers: ["기준", "유동비율", "당좌비율"], rows: [
+        ["양호", "200% 이상", "100% 이상"],
+        ["보통", "100~200%", "70~100%"],
+        ["위험", "100% 미만", "70% 미만"],
+      ]},
+      { type: "analogyBox", title: "🍗 치킨집으로 비교", body: "유동자산 3억, 재고자산 1억, 유동부채 1.5억인 치킨집을 보면 — 유동비율 = 3 ÷ 1.5 × 100 = 200%, 당좌비율 = 2 ÷ 1.5 × 100 ≈ 133%. 두 비율 다 양호 기준 충족입니다. 두 비율의 격차(67%p)는 창고에 쌓인 닭·튀김가루(재고)의 비중을 보여줍니다." },
+      { type: "tip", body: "유동비율과 당좌비율의 격차가 크면 재고 비중이 높다는 신호입니다. 제조업·도소매업처럼 재고 회전이 본업인 업종은 격차가 자연스럽게 큽니다." },
+    ],
+  },
+  {
+    id: "capital", title: "장기 안정성 — 자본구조", icon: "⚖️",
+    content: [
+      { type: "text", body: "자본구조는 기업이 자산을 어떻게 조달했는가, 즉 빌린 돈(부채)과 자기 돈(자기자본)의 비중을 봅니다. 부채비율과 자기자본비율은 동전의 양면처럼 반대 방향으로 움직입니다." },
+      { type: "equation", formula: "부채비율 = (총부채 ÷ 자기자본) × 100", desc: "100% 이하 = 양호. 자기자본이 부채보다 많거나 같음. 200% 초과면 위험." },
+      { type: "equation", formula: "자기자본비율 = (자기자본 ÷ 총자산) × 100", desc: "50% 이상 = 양호. 자산의 절반 이상이 내 돈으로 구성됨." },
+      { type: "analogyBox", title: "🏠 아파트 매수로 이해하기", body: "10억짜리 아파트(총자산)를 내 돈 6억(자기자본) + 대출 4억(부채)으로 샀다면 — 자기자본비율 60%, 부채비율 약 67%. 자기자본비율이 높을수록 집값이 떨어져도 버틸 여력이 큽니다. 부채비율과 자기자본비율(총자산 기준)은 합쳐서 100%가 됩니다." },
+      { type: "summaryTable", headers: ["지표", "공식", "양호 기준", "방향성"], rows: [
+        ["부채비율", "총부채 ÷ 자기자본 × 100", "100% 이하", "낮을수록 좋음"],
+        ["자기자본비율", "자기자본 ÷ 총자산 × 100", "50% 이상", "높을수록 좋음"],
+      ]},
+      { type: "tip", body: "은행·증권사 같은 금융업은 본업이 자금 중개라서 부채비율이 1,000%를 넘어도 정상입니다. 절대 기준보다 업종 평균과 비교하는 것이 중요합니다." },
+    ],
+  },
+  {
+    id: "interest", title: "이자보상비율 — 이자를 갚을 여력", icon: "💰",
+    content: [
+      { type: "text", body: "빚이 많아도 본업에서 충분한 이익이 나면 이자는 낼 수 있습니다. 이자보상비율은 영업이익으로 이자비용을 몇 배나 갚을 수 있는지를 측정해 부채 부담의 '여유도'를 보여줍니다." },
+      { type: "equation", formula: "이자보상비율 = (영업이익 ÷ 이자비용) × 100", desc: "영업이익은 본업으로 번 돈(매출 – 매출원가 – 판관비). 이자비용은 빌린 돈에 대한 이자." },
+      { type: "summaryTable", headers: ["비율", "해석"], rows: [
+        ["300% 이상", "매우 안정적 — 이자 걱정 없음"],
+        ["100~300%", "양호 — 이자는 충분히 낼 수 있음"],
+        ["100% 미만", "위험 — 영업이익 < 이자비용 (좀비기업)"],
+      ]},
+      { type: "warning", body: "이자보상비율이 100% 미만이면 빌린 돈의 이자조차 영업으로 충당하지 못하는 상태입니다. 다른 자산을 팔거나 추가 대출로 이자를 메우는 '좀비기업'의 전형적 특징이며, 누적되면 부도로 이어집니다." },
+      { type: "analogyBox", title: "☕ 카페로 이해하기", body: "한 달 영업이익 500만원을 버는 카페가 대출 이자 100만원을 내고 있다면 이자보상비율은 500%입니다. 영업이익이 1/5로 줄어들어도 이자는 낼 수 있다는 뜻이라 사장님은 이자 걱정 없이 운영할 수 있습니다." },
+    ],
+  },
+  {
+    id: "fixed", title: "고정비율 & 고정장기적합률 — 자산 조달 만기 매칭", icon: "🏗️",
+    content: [
+      { type: "text", body: "건물·기계·설비 같은 고정자산은 쉽게 현금화하기 어려운 장기 자산입니다. 이런 자산을 단기 빚으로 사면 자산 회수 기간(수십 년)과 부채 상환 기한(1년)의 만기 미스매치가 부도 위험을 키웁니다. 고정비율과 고정장기적합률은 이 만기 매칭을 점검합니다." },
+      { type: "equation", formula: "고정비율 = (고정자산 ÷ 자기자본) × 100", desc: "100% 이하 = 양호. 고정자산 전부를 자기자본만으로 감당할 수 있다는 뜻." },
+      { type: "equation", formula: "고정장기적합률 = 고정자산 ÷ (자기자본 + 장기부채) × 100", desc: "100% 이하 = 양호. 고정자산을 장기 자금(자기자본 + 장기부채)으로 조달했는지 봅니다." },
+      { type: "analogyBox", title: "🏛️ 아파트 + 주택담보대출", body: "12억짜리 아파트를 내 돈 10억과 20년 만기 주택담보대출 4억으로 샀다면 — 고정비율 = 12 ÷ 10 × 100 = 120% (다소 부담), 고정장기적합률 = 12 ÷ (10+4) × 100 ≈ 85.7% (양호). 즉 단기로 보면 부담 같지만 장기 자금까지 합쳐 보면 안정적이라는 의미입니다." },
+      { type: "tip", body: "공장처럼 수십 년 쓰는 자산은 10~20년짜리 장기대출로 조달하는 것이 합리적입니다. 자기자본만으론 부족할 때 고정장기적합률이 더 현실적인 기준이 됩니다." },
+      { type: "warning", body: "고정자산을 단기차입금으로 산 기업은 매년 부채를 갱신해야 하는 롤오버 위험에 노출됩니다. 신용시장이 경색되면 갑자기 자금이 막혀 흑자 상태에서도 부도가 날 수 있습니다." },
+    ],
+  },
+  {
+    id: "summary", title: "전체 정리 & 활용법", icon: "📊",
+    content: [
+      { type: "text", body: "지금까지 배운 7가지 안정성 비율을 한눈에 정리하고, 실무에서 활용할 때의 주의사항을 함께 살펴봅니다." },
+      { type: "summaryTable", headers: ["구분", "비율", "공식", "양호 기준"], rows: [
+        ["단기", "유동비율", "유동자산 ÷ 유동부채 × 100", "200% 이상"],
+        ["단기", "당좌비율", "당좌자산 ÷ 유동부채 × 100", "100% 이상"],
+        ["장기·자본구조", "부채비율", "총부채 ÷ 자기자본 × 100", "100% 이하"],
+        ["장기·자본구조", "자기자본비율", "자기자본 ÷ 총자산 × 100", "50% 이상"],
+        ["장기·이자부담", "이자보상비율", "영업이익 ÷ 이자비용 × 100", "100% 이상 (300%↑ 우수)"],
+        ["장기·자산조달", "고정비율", "고정자산 ÷ 자기자본 × 100", "100% 이하"],
+        ["장기·자산조달", "고정장기적합률", "고정자산 ÷ (자기자본+장기부채) × 100", "100% 이하"],
+      ]},
+      { type: "summaryTable", headers: ["방향", "비율 목록"], rows: [
+        ["높을수록 좋음 ↑", "유동비율, 당좌비율, 자기자본비율, 이자보상비율"],
+        ["낮을수록 좋음 ↓", "부채비율, 고정비율, 고정장기적합률"],
+      ]},
+      { type: "tip", body: "헷갈릴 때 외우는 법: '내 돈/여유'를 분자에 두면 높을수록 좋고, '빚/고정자산'을 분자에 두면 낮을수록 좋습니다." },
+      { type: "warning", body: "단순 숫자보다 맥락과 흐름이 중요합니다. ① 같은 100% 부채비율도 제조업과 건설업에서 의미가 다릅니다. ② 작년 대비 추세(개선·악화)가 절대값보다 중요할 수 있습니다. ③ 하나의 비율이 아니라 여러 비율을 종합해서 판단하세요. ④ 부채가 늘었어도 신규 사업 투자 때문이라면 긍정 신호일 수 있습니다." },
+    ],
+  },
+];
+
+// ─── QUIZ BANK ───────────────────────────────────────────────────────────────
+const MC_BANK = [
+  { q: "유동비율이 150%라는 것은 무엇을 의미합니까?", options: ["유동자산이 유동부채보다 1.5배 많다", "유동부채가 유동자산보다 1.5배 많다", "자기자본이 부채보다 1.5배 많다", "영업이익이 이자비용의 1.5배이다"], answer: 0, explain: "유동비율 = (유동자산 ÷ 유동부채) × 100이므로 150%면 유동자산이 유동부채의 1.5배라는 뜻입니다. 양호 기준(200%)에는 다소 못 미치는 보통 수준입니다." },
+  { q: "다음 중 높을수록 좋은(안정적인) 비율은?", options: ["부채비율", "고정비율", "이자보상비율", "고정장기적합률"], answer: 2, explain: "이자보상비율은 영업이익으로 이자를 몇 배 갚을 수 있는지를 보는 지표라 클수록 안정적입니다. 부채비율·고정비율·고정장기적합률은 분자에 빚이나 고정자산이 있어 낮을수록 좋습니다." },
+  { q: "A회사: 유동자산 4억, 유동부채 2억일 때 유동비율은?", options: ["50%", "100%", "200%", "400%"], answer: 2, explain: "유동비율 = (4억 ÷ 2억) × 100 = 200%. 양호 기준(200% 이상)을 정확히 충족합니다." },
+  { q: "당좌비율과 유동비율의 차이를 만드는 항목은?", options: ["현금 및 현금성자산", "매출채권", "재고자산", "단기금융상품"], answer: 2, explain: "당좌자산 = 유동자산 − 재고자산입니다. 재고는 즉시 현금화가 어려워 더 보수적인 단기 안정성 지표인 당좌비율에서는 분자에서 제외합니다." },
+  { q: "부채비율이 50%이고 자기자본이 10억 원인 기업의 총부채는?", options: ["2억 5천만 원", "5억 원", "10억 원", "20억 원"], answer: 1, explain: "부채비율 = (총부채 ÷ 자기자본) × 100 = 50%이므로 총부채 = 10억 × 0.5 = 5억 원입니다." },
+  { q: "자기자본비율이 40%라면 총자산 기준 타인자본(부채)비율은?", options: ["40%", "60%", "80%", "140%"], answer: 1, explain: "총자산 기준에서 자기자본비율 + 타인자본비율 = 100%이므로 100% − 40% = 60%입니다." },
+  { q: "이자보상비율이 80%인 회사에 대한 설명으로 옳은 것은?", options: ["영업이익이 이자비용보다 크다", "영업이익으로 이자를 다 갚지 못한다", "이자를 충분히 갚을 수 있다", "자기자본이 총자산의 80%이다"], answer: 1, explain: "이자보상비율 80% < 100%는 영업이익이 이자비용보다 적다는 뜻입니다. 본업으로 이자조차 못 버는 '좀비기업'의 전형적 신호입니다." },
+  { q: "고정자산 12억, 자기자본 10억, 장기부채 4억일 때 고정장기적합률은?", options: ["75%", "약 85.7%", "120%", "약 83.3%"], answer: 1, explain: "고정장기적합률 = 12 ÷ (10 + 4) × 100 ≈ 85.7%입니다. 단기로 보면 부담스러워도 장기부채까지 합친 자금 기준으론 양호합니다." },
+  { q: "다음 중 단기 안정성 지표가 아닌 것은?", options: ["유동비율", "당좌비율", "부채비율", "당좌자산 ÷ 유동부채"], answer: 2, explain: "부채비율은 자본구조를 보는 장기 안정성 지표입니다. 단기 안정성을 측정하는 핵심 지표는 유동비율과 당좌비율입니다." },
+  { q: "같은 회사의 유동비율이 180%, 당좌비율이 90%로 격차가 클 때 옳은 해석은?", options: ["두 비율 모두 양호하다", "재고자산이 많아 당좌비율이 낮다", "유동부채가 비정상적으로 많다", "자기자본이 부족하다"], answer: 1, explain: "유동비율과 당좌비율의 격차는 유동자산 중 재고자산이 차지하는 비중입니다. 격차가 크면 재고가 많다는 뜻이며, 제조업·도소매업에서 흔히 나타납니다." },
+  { q: "안정성 비율을 분석할 때 가장 올바른 접근법은?", options: ["하나의 비율 결과로 종합 판단한다", "지난 기간 수치는 무시하고 현재만 본다", "업종 특성을 무시하고 절대 기준만 적용한다", "여러 비율을 종합하고 업종 평균·시계열 추세와 비교한다"], answer: 3, explain: "안정성 비율은 업종 특성, 시계열 추세, 다른 비율과의 조합 속에서 해석해야 합니다. 같은 100% 부채비율도 제조업과 건설업에서 의미가 다릅니다." },
+  { q: "자기자본비율이 높은 기업의 특징으로 옳지 않은 것은?", options: ["이자 부담이 적다", "경기침체 시 대응 여력이 크다", "부채비율이 함께 높아진다", "추가 대출이 용이하다"], answer: 2, explain: "자기자본비율과 부채비율은 동전의 양면처럼 반대 방향으로 움직입니다. 자기자본비율이 높으면 부채비율은 낮아집니다." },
+  { q: "고정비율의 공식과 양호 기준을 모두 옳게 짝지은 것은?", options: ["고정자산 ÷ 자기자본 × 100, 100% 이하", "자기자본 ÷ 고정자산 × 100, 100% 이상", "고정자산 ÷ 총자산 × 100, 50% 이하", "고정자산 ÷ 유동부채 × 100, 200% 이상"], answer: 0, explain: "고정비율 = (고정자산 ÷ 자기자본) × 100이며 100% 이하가 양호 기준입니다. 고정자산을 가능하면 자기자본으로 조달하라는 원칙을 반영합니다." },
+  { q: "B기업의 영업이익이 3천만 원, 이자비용이 1천만 원일 때 이자보상비율은?", options: ["30%", "33%", "300%", "333%"], answer: 2, explain: "이자보상비율 = (3천만 ÷ 1천만) × 100 = 300%. 매우 안정적(300% 이상) 구간에 해당합니다." },
+  { q: "고정자산을 단기차입금으로 조달했을 때의 가장 큰 위험은?", options: ["재고자산이 늘어난다", "자산 회수 기간과 부채 상환 기한의 만기 미스매치로 롤오버 위험에 노출된다", "감가상각비가 줄어든다", "매출원가가 급등한다"], answer: 1, explain: "수십 년 사용하는 고정자산을 1년 만기 단기차입으로 사면 매년 부채를 갱신해야 하는 롤오버 위험이 생깁니다. 신용시장이 경색되면 흑자 기업도 부도가 날 수 있습니다." },
+];
+const SA_BANK = [
+  { q: "유동비율의 공식을 완성하세요: ( _____ ÷ 유동부채 ) × 100", answer: ["유동자산", "유동 자산"], hint: "1년 이내에 현금화할 수 있는 자산" },
+  { q: "당좌비율 공식에서 유동자산에서 무엇을 뺀 것이 당좌자산인가요?", answer: ["재고자산", "재고 자산", "재고"], hint: "창고에 쌓인 물건 — 즉시 현금화가 어렵다" },
+  { q: "부채비율은 몇 % 이하일 때 양호 기준을 충족하나요? (숫자%로)", answer: ["100%", "100"], hint: "자기자본과 총부채가 같을 때의 비율" },
+  { q: "자기자본비율의 공식에서 분모(나누는 수)는 무엇인가요?", answer: ["총자산", "자산총계", "총 자산"], hint: "부채와 자기자본을 합한 것" },
+  { q: "이자보상비율의 분자(분자 자리에 오는 항목)는 무엇인가요?", answer: ["영업이익", "영업 이익", "operating income"], hint: "본업으로 번 돈 (매출 − 매출원가 − 판관비)" },
+  { q: "고정비율 공식: 고정자산 ÷ _____ × 100", answer: ["자기자본", "자기 자본", "자본"], hint: "주주 납입자본 + 누적 이익잉여금 = '진짜 내 돈'" },
+  { q: "유동비율의 양호 기준은 몇 % 이상인가요? (숫자%로)", answer: ["200%", "200"], hint: "단기 빚의 두 배 이상의 유동자산이 필요" },
+  { q: "이자보상비율이 100% 미만인 기업을 부르는 별명은? (네 글자)", answer: ["좀비기업", "좀비 기업"], hint: "영업이익으로 이자조차 못 갚는 기업" },
+  { q: "자기자본비율의 양호 기준은 몇 % 이상인가요? (숫자%로)", answer: ["50%", "50"], hint: "자산의 절반 이상이 자기 돈이어야 함" },
+  { q: "고정장기적합률 공식: 고정자산 ÷ (자기자본 + _____) × 100", answer: ["장기부채", "장기 부채", "비유동부채"], hint: "1년 이상 후에 갚아도 되는 빚" },
+  { q: "당좌비율의 양호 기준은 몇 % 이상인가요? (숫자%로)", answer: ["100%", "100"], hint: "당좌자산이 유동부채와 같거나 많을 때" },
+  { q: "단기 안정성을 측정하는 두 가지 핵심 비율의 이름을 모두 쓰세요.", answer: ["유동비율과 당좌비율", "유동비율, 당좌비율", "당좌비율과 유동비율", "유동비율 당좌비율"], hint: "1년 이내 빚을 갚을 능력을 보는 두 비율" },
+  { q: "고정비율과 고정장기적합률 모두에 적용되는 양호 기준은 몇 % 이하인가요?", answer: ["100%", "100"], hint: "고정자산을 장기 자금으로 감당해야 한다" },
+  { q: "재무상태표 항목으로 비율을 계산할 때 정확도를 높이기 위해 사용하는 값은?", answer: ["기초기말평균", "기초·기말 평균", "기초와 기말 평균", "평균값", "기초기말 평균값"], hint: "저량(stock) 데이터를 두 시점 사이에서 보정" },
+  { q: "고정비율이 100%를 초과하면 고정자산의 일부를 무엇으로 조달했다는 뜻인가요?", answer: ["부채", "빚", "타인자본", "차입금"], hint: "자기자본만으로는 못 샀다는 의미" },
+];
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+function generateQuiz() {
+  const mc = shuffle(MC_BANK).slice(0, 10).map((q, i) => ({ ...q, id: i, type: "mc", userAnswer: null, checked: false, correct: false }));
+  const sa = shuffle(SA_BANK).slice(0, 10).map((q, i) => ({ ...q, id: i + 10, type: "sa", userAnswer: "", checked: false, correct: false }));
+  return shuffle([...mc, ...sa]);
+}
+function checkSA(userAns, correctList) {
+  const n = userAns.trim().toLowerCase().replace(/\s+/g, "");
+  return correctList.some(c => n === c.toLowerCase().replace(/\s+/g, ""));
+}
+
+// ─── CAROUSEL ────────────────────────────────────────────────────────────────
+function Carousel({ cards, groups, colors, starts }) {
+  const [idx, setIdx] = useState(0);
+  const [dir, setDir] = useState(null);
+  const [anim, setAnim] = useState(false);
+
+  const go = (next) => {
+    if (anim) return;
+    setDir(next ? "next" : "prev");
+    setAnim(true);
+    setTimeout(() => {
+      setIdx(i => next ? Math.min(i + 1, cards.length - 1) : Math.max(i - 1, 0));
+      setDir(null); setAnim(false);
+    }, 200);
+  };
+  const jumpTo = (di) => {
+    if (anim || di === idx) return;
+    setDir(di > idx ? "next" : "prev");
+    setAnim(true);
+    setTimeout(() => { setIdx(di); setDir(null); setAnim(false); }, 200);
+  };
+
+  const card = cards[idx];
+  const hexRgb = { "#4ade80": "74,222,128", "#f87171": "248,113,113", "#60a5fa": "96,165,250", "#a78bfa": "167,139,250", "#fbbf24": "251,191,36", "#34d399": "52,211,153" };
+  const rgb = hexRgb[card.sectionColor] || "99,102,241";
+
+  const cashBadge = card.cashDir === "in" ? { label: "현금 유입 (+)", color: "#4ade80" }
+    : card.cashDir === "out" ? { label: "현금 유출 (–)", color: "#f87171" }
+    : card.cashDir === "start" ? { label: "출발점", color: "#fbbf24" }
+    : card.cashDir === "both" ? { label: "유입/유출 모두", color: "#a78bfa" }
+    : null;
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      {/* Section tabs */}
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+        {Object.entries(groups).map(([sec, count]) => {
+          const color = colors[sec] || "#6366f1";
+          const start = starts[sec];
+          const active = idx >= start && idx < start + count;
+          return (
+            <div key={sec} onClick={() => jumpTo(start)} style={{ display: "flex", alignItems: "center", gap: 5, padding: "3px 10px", borderRadius: 20, cursor: "pointer", transition: "all 0.25s", background: active ? `${color}22` : "rgba(255,255,255,0.04)", border: `1px solid ${active ? color + "60" : "rgba(255,255,255,0.08)"}` }}>
+              <div style={{ width: 6, height: 6, borderRadius: "50%", background: active ? color : "#334155", transition: "all 0.25s" }} />
+              <span style={{ fontSize: 11, fontWeight: 700, color: active ? color : "#475569" }}>{sec}</span>
+              <span style={{ fontSize: 10, color: active ? color + "99" : "#2d3f55" }}>({count})</span>
+            </div>
+          );
+        })}
+        <span style={{ marginLeft: "auto", fontSize: 12, color: "#475569", fontWeight: 700 }}>{idx + 1} / {cards.length}</span>
+      </div>
+
+      {/* Card */}
+      <div style={{ background: `linear-gradient(145deg, rgba(${rgb},0.07) 0%, rgba(11,17,32,0) 65%)`, border: `1px solid ${card.sectionColor}30`, borderRadius: 18, overflow: "hidden", opacity: anim ? 0 : 1, transform: anim ? (dir === "next" ? "translateX(16px)" : "translateX(-16px)") : "translateX(0)", transition: "opacity 0.2s, transform 0.2s" }}>
+        <div style={{ padding: "16px 20px 10px", borderBottom: `1px solid ${card.sectionColor}18`, display: "flex", gap: 12, alignItems: "flex-start" }}>
+          <span style={{ fontSize: 36, lineHeight: 1, flexShrink: 0 }}>{card.emoji}</span>
+          <div style={{ flex: 1 }}>
+            <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginBottom: 6 }}>
+              <span style={{ fontSize: 10, fontWeight: 800, padding: "2px 8px", borderRadius: 20, background: `${card.sectionColor}22`, color: card.sectionColor, border: `1px solid ${card.sectionColor}44` }}>{card.section}</span>
+              <span style={{ fontSize: 10, fontWeight: 600, padding: "2px 8px", borderRadius: 20, background: "rgba(255,255,255,0.05)", color: "#64748b", border: "1px solid rgba(255,255,255,0.08)" }}>{card.group}</span>
+              {cashBadge && <span style={{ fontSize: 10, fontWeight: 800, padding: "2px 8px", borderRadius: 20, background: `${cashBadge.color}18`, color: cashBadge.color, border: `1px solid ${cashBadge.color}44` }}>{cashBadge.label}</span>}
+            </div>
+            <div style={{ color: "#f1f5f9", fontWeight: 900, fontSize: 15, lineHeight: 1.4 }}>{card.name}</div>
+            {card.groupDesc && <div style={{ color: "#475569", fontSize: 11, marginTop: 2 }}>{card.groupDesc}</div>}
+          </div>
+        </div>
+        <div style={{ padding: "14px 20px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
+          <p style={{ margin: 0, color: "#cbd5e1", fontSize: 13.5, lineHeight: 1.88 }}>{card.desc}</p>
+          {card.formula && (
+            <div style={{ background: "rgba(96,165,250,0.07)", border: "1px solid rgba(96,165,250,0.22)", borderRadius: 8, padding: "8px 12px", fontFamily: "monospace", color: "#93c5fd", fontSize: 12.5, fontWeight: 700 }}>📐 {card.formula}</div>
+          )}
+          <div style={{ background: "rgba(251,191,36,0.06)", border: "1px solid rgba(251,191,36,0.2)", borderRadius: 10, padding: "11px 14px", display: "flex", gap: 9 }}>
+            <span style={{ flexShrink: 0, fontSize: 16 }}>🗣️</span>
+            <div>
+              <div style={{ color: "#fbbf24", fontSize: 10, fontWeight: 800, letterSpacing: 0.5, marginBottom: 3 }}>쉬운 비유</div>
+              <p style={{ margin: 0, color: "#fcd34d", fontSize: 12.5, lineHeight: 1.75 }}>{card.analogy}</p>
+            </div>
+          </div>
+          <div style={{ background: "rgba(99,102,241,0.06)", border: "1px solid rgba(99,102,241,0.2)", borderRadius: 10, padding: "11px 14px", display: "flex", gap: 9 }}>
+            <span style={{ flexShrink: 0, fontSize: 16 }}>💡</span>
+            <div>
+              <div style={{ color: "#818cf8", fontSize: 10, fontWeight: 800, letterSpacing: 0.5, marginBottom: 3 }}>실무 포인트</div>
+              <p style={{ margin: 0, color: "#a5b4fc", fontSize: 12.5, lineHeight: 1.75 }}>{card.point}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Nav */}
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <button onClick={() => go(false)} disabled={idx === 0} style={{ padding: "9px 20px", borderRadius: 9, border: "1px solid rgba(255,255,255,0.1)", background: "transparent", color: idx === 0 ? "#2d3f55" : "#94a3b8", cursor: idx === 0 ? "default" : "pointer", fontSize: 13, fontWeight: 700, fontFamily: "inherit" }}>← 이전</button>
+        <div style={{ flex: 1, display: "flex", justifyContent: "center", gap: 4, flexWrap: "wrap" }}>
+          {cards.map((c, di) => (
+            <button key={di} onClick={() => jumpTo(di)} style={{ width: di === idx ? 18 : 7, height: 7, borderRadius: 99, border: "none", background: di === idx ? c.sectionColor : c.sectionColor + "40", cursor: "pointer", padding: 0, transition: "all 0.25s" }} />
+          ))}
+        </div>
+        <button onClick={() => go(true)} disabled={idx === cards.length - 1} style={{ padding: "9px 20px", borderRadius: 9, border: "none", background: idx === cards.length - 1 ? "rgba(255,255,255,0.04)" : card.sectionColor, color: idx === cards.length - 1 ? "#2d3f55" : "#0b1120", cursor: idx === cards.length - 1 ? "default" : "pointer", fontSize: 13, fontWeight: 800, fontFamily: "inherit", transition: "all 0.2s" }}>다음 →</button>
+      </div>
+    </div>
+  );
+}
+
+// ─── LEARN CONTENT ────────────────────────────────────────────────────────────
+function LearnContent({ section }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+      {section.content.map((block, i) => {
+        if (block.type === "text") return <p key={i} style={{ color: "#cbd5e1", lineHeight: 1.85, fontSize: 14, margin: 0 }}>{block.body}</p>;
+
+        if (block.type === "carousel") return <Carousel key={i} cards={block.cards} groups={block.groups} colors={block.colors} starts={block.starts} />;
+
+        if (block.type === "analogy") return (
+          <div key={i} style={{ background: "rgba(99,102,241,0.1)", border: "1px solid rgba(99,102,241,0.28)", borderRadius: 12, padding: 18 }}>
+            <div style={{ color: "#818cf8", fontWeight: 700, marginBottom: 12, fontSize: 12, letterSpacing: 1, textTransform: "uppercase" }}>{block.title}</div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {block.items.map((it, j) => (
+                <div key={j} style={{ display: "flex", gap: 11, alignItems: "flex-start" }}>
+                  <span style={{ fontSize: 20 }}>{it.icon}</span>
+                  <div><span style={{ color: "#f1f5f9", fontWeight: 700, fontSize: 13 }}>{it.label}</span><span style={{ color: "#94a3b8", fontSize: 13 }}> — {it.desc}</span></div>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+
+        if (block.type === "analogyBox") return (
+          <div key={i} style={{ background: "rgba(251,191,36,0.07)", border: "1px solid rgba(251,191,36,0.24)", borderRadius: 12, padding: 16 }}>
+            <div style={{ color: "#fbbf24", fontWeight: 800, fontSize: 13, marginBottom: 8 }}>{block.title}</div>
+            <p style={{ color: "#fcd34d", fontSize: 13, margin: 0, lineHeight: 1.8 }}>{block.body}</p>
+          </div>
+        );
+
+        if (block.type === "equation") return (
+          <div key={i} style={{ textAlign: "center", padding: "18px 16px", background: "rgba(96,165,250,0.08)", border: "1px solid rgba(96,165,250,0.28)", borderRadius: 12 }}>
+            <div style={{ color: "#60a5fa", fontSize: 17, fontWeight: 800, fontFamily: "monospace", marginBottom: 6 }}>{block.formula}</div>
+            <div style={{ color: "#94a3b8", fontSize: 12 }}>{block.desc}</div>
+          </div>
+        );
+
+        if (block.type === "tip") return (
+          <div key={i} style={{ background: "rgba(251,191,36,0.07)", border: "1px solid rgba(251,191,36,0.28)", borderRadius: 10, padding: "11px 15px", display: "flex", gap: 9 }}>
+            <span>💡</span>
+            <p style={{ color: "#fcd34d", fontSize: 12.5, margin: 0, lineHeight: 1.75 }}>{block.body}</p>
+          </div>
+        );
+
+        if (block.type === "warning") return (
+          <div key={i} style={{ background: "rgba(248,113,113,0.07)", border: "1px solid rgba(248,113,113,0.28)", borderRadius: 10, padding: "11px 15px", display: "flex", gap: 9 }}>
+            <span>⚠️</span>
+            <p style={{ color: "#fca5a5", fontSize: 12.5, margin: 0, lineHeight: 1.75 }}>{block.body}</p>
+          </div>
+        );
+
+        if (block.type === "linkDiagram") return (
+          <div key={i} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {block.steps.map((s, j) => (
+              <div key={j} style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <div style={{ background: "rgba(99,102,241,0.18)", border: "1px solid rgba(99,102,241,0.36)", borderRadius: 8, padding: "5px 12px", color: "#a5b4fc", fontWeight: 700, fontSize: 12 }}>{s.from}</div>
+                <div style={{ color: "#60a5fa", fontSize: 11, fontStyle: "italic" }}>{s.arrow}</div>
+                <div style={{ background: "rgba(96,165,250,0.18)", border: "1px solid rgba(96,165,250,0.36)", borderRadius: 8, padding: "5px 12px", color: "#93c5fd", fontWeight: 700, fontSize: 12 }}>{s.to}</div>
+                <div style={{ color: "#475569", fontSize: 11 }}>({s.detail})</div>
+              </div>
+            ))}
+          </div>
+        );
+
+        if (block.type === "summaryTable") return (
+          <div key={i} style={{ overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+              <thead><tr>{block.headers.map(h => <th key={h} style={{ padding: "7px 11px", background: "rgba(255,255,255,0.05)", color: "#94a3b8", fontWeight: 700, textAlign: "left", borderBottom: "1px solid rgba(255,255,255,0.09)" }}>{h}</th>)}</tr></thead>
+              <tbody>{block.rows.map((row, j) => (
+                <tr key={j} style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+                  {row.map((cell, k) => <td key={k} style={{ padding: "7px 11px", color: k === 0 ? "#fbbf24" : "#cbd5e1" }}>{cell}</td>)}
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        );
+
+        return null;
+      })}
+    </div>
+  );
+}
+
+// ─── QUIZ CARD SLIDER ────────────────────────────────────────────────────────
+function QuizSlider({ questions, onRestart }) {
+  const [idx, setIdx] = useState(0);
+  const [answers, setAnswers] = useState({}); // { qId: value }
+  const [checked, setChecked] = useState({}); // { qId: true }
+  const [saInput, setSaInput] = useState("");
+  const [anim, setAnim] = useState(false);
+  const [dir, setDir] = useState(null);
+
+  const q = questions[idx];
+  const isChecked = checked[q.id];
+  const userAns = answers[q.id];
+  const isCorrect = isChecked && (
+    q.type === "mc" ? userAns === q.answer : checkSA(userAns || "", q.answer)
+  );
+
+  const totalAnswered = Object.keys(checked).length;
+  const score = Object.keys(checked).filter(id => {
+    const qq = questions.find(x => x.id === Number(id));
+    const ua = answers[Number(id)];
+    return qq.type === "mc" ? ua === qq.answer : checkSA(ua || "", qq.answer);
+  }).length;
+
+  const goTo = (nextIdx) => {
+    if (anim) return;
+    setDir(nextIdx > idx ? "next" : "prev");
+    setAnim(true);
+    setSaInput(answers[questions[nextIdx]?.id] || "");
+    setTimeout(() => { setIdx(nextIdx); setDir(null); setAnim(false); }, 200);
+  };
+
+  const handleMC = (opt) => {
+    if (isChecked) return;
+    setAnswers(prev => ({ ...prev, [q.id]: opt }));
+    setChecked(prev => ({ ...prev, [q.id]: true }));
+  };
+
+  const handleSASubmit = () => {
+    if (isChecked || saInput.trim() === "") return;
+    setAnswers(prev => ({ ...prev, [q.id]: saInput }));
+    setChecked(prev => ({ ...prev, [q.id]: true }));
+  };
+
+  const mcCount = questions.filter(x => x.type === "mc").length;
+  const saCount = questions.filter(x => x.type === "sa").length;
+  const correctCount = score;
+
+  const isDone = totalAnswered === questions.length;
+
+  // dot color by result
+  const dotColor = (i) => {
+    const qq = questions[i];
+    if (!checked[qq.id]) return i === idx ? "#6366f1" : "rgba(99,102,241,0.25)";
+    const ua = answers[qq.id];
+    const ok = qq.type === "mc" ? ua === qq.answer : checkSA(ua || "", qq.answer);
+    if (i === idx) return ok ? "#4ade80" : "#f87171";
+    return ok ? "rgba(74,222,128,0.5)" : "rgba(248,113,113,0.5)";
+  };
+
+  const qTypeBadgeColor = q.type === "mc" ? "#60a5fa" : "#a78bfa";
+  const qTypeBadgeLabel = q.type === "mc" ? "객관식" : "단답형";
+  const qNumber = idx + 1;
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+
+      {/* Top bar */}
+      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        {/* Progress bar */}
+        <div style={{ flex: 1, background: "rgba(255,255,255,0.05)", borderRadius: 99, height: 6, overflow: "hidden" }}>
+          <div style={{ height: "100%", borderRadius: 99, background: "linear-gradient(90deg,#6366f1,#8b5cf6)", width: `${(totalAnswered / questions.length) * 100}%`, transition: "width 0.4s ease" }} />
+        </div>
+        {/* Score chip */}
+        <div style={{ display: "flex", gap: 8, fontSize: 12, flexShrink: 0 }}>
+          <span style={{ background: "rgba(74,222,128,0.12)", border: "1px solid rgba(74,222,128,0.3)", borderRadius: 20, padding: "2px 10px", color: "#4ade80", fontWeight: 700 }}>✅ {correctCount}</span>
+          <span style={{ background: "rgba(248,113,113,0.12)", border: "1px solid rgba(248,113,113,0.3)", borderRadius: 20, padding: "2px 10px", color: "#f87171", fontWeight: 700 }}>❌ {totalAnswered - correctCount}</span>
+          <span style={{ color: "#475569", alignSelf: "center" }}>{totalAnswered}/{questions.length}</span>
+        </div>
+      </div>
+
+      {/* Dot navigation */}
+      <div style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "center" }}>
+        {questions.map((_, i) => (
+          <button key={i} onClick={() => goTo(i)}
+            style={{ width: i === idx ? 22 : 9, height: 9, borderRadius: 99, border: "none", padding: 0, cursor: "pointer", background: dotColor(i), transition: "all 0.25s" }} />
+        ))}
+      </div>
+
+      {/* Question card */}
+      <div style={{
+        opacity: anim ? 0 : 1,
+        transform: anim ? (dir === "next" ? "translateX(18px)" : "translateX(-18px)") : "translateX(0)",
+        transition: "opacity 0.2s, transform 0.2s",
+      }}>
+        <div style={{
+          background: isChecked
+            ? isCorrect ? "rgba(74,222,128,0.04)" : "rgba(248,113,113,0.04)"
+            : "rgba(255,255,255,0.02)",
+          border: `1px solid ${isChecked ? (isCorrect ? "rgba(74,222,128,0.35)" : "rgba(248,113,113,0.35)") : "rgba(255,255,255,0.08)"}`,
+          borderRadius: 18, overflow: "hidden", transition: "all 0.3s",
+        }}>
+          {/* Card header */}
+          <div style={{ padding: "16px 20px 12px", borderBottom: "1px solid rgba(255,255,255,0.06)", display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <span style={{ background: `${qTypeBadgeColor}18`, border: `1px solid ${qTypeBadgeColor}44`, borderRadius: 20, padding: "3px 10px", color: qTypeBadgeColor, fontSize: 11, fontWeight: 800 }}>{qTypeBadgeLabel}</span>
+              <span style={{ color: "#475569", fontSize: 12 }}>문제 {qNumber} / {questions.length}</span>
+              {isChecked && (
+                <span style={{ fontSize: 14, fontWeight: 900, color: isCorrect ? "#4ade80" : "#f87171" }}>
+                  {isCorrect ? "✅ 정답!" : "❌ 오답"}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Question text */}
+          <div style={{ padding: "18px 20px 6px" }}>
+            <p style={{ margin: 0, color: "#f1f5f9", fontSize: 15, lineHeight: 1.75, fontWeight: 600 }}>{q.q}</p>
+          </div>
+
+          {/* MC options */}
+          {q.type === "mc" && (
+            <div style={{ padding: "12px 20px 18px", display: "flex", flexDirection: "column", gap: 7 }}>
+              {q.options.map((opt, oi) => {
+                let bg = "rgba(255,255,255,0.03)", bc = "rgba(255,255,255,0.08)", col = "#cbd5e1", fw = 400;
+                if (isChecked) {
+                  if (oi === q.answer) { bg = "rgba(74,222,128,0.12)"; bc = "rgba(74,222,128,0.5)"; col = "#4ade80"; fw = 700; }
+                  else if (oi === userAns && !isCorrect) { bg = "rgba(248,113,113,0.1)"; bc = "rgba(248,113,113,0.5)"; col = "#f87171"; fw = 600; }
+                } else if (userAns === oi) { bg = "rgba(99,102,241,0.14)"; bc = "rgba(99,102,241,0.5)"; col = "#a5b4fc"; fw = 600; }
+                return (
+                  <button key={oi} onClick={() => handleMC(oi)}
+                    style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderRadius: 10, border: `1px solid ${bc}`, background: bg, color: col, cursor: isChecked ? "default" : "pointer", textAlign: "left", fontSize: 13.5, fontWeight: fw, fontFamily: "inherit", transition: "all 0.2s" }}>
+                    <span style={{ width: 22, height: 22, borderRadius: "50%", border: `2px solid ${bc}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 800, flexShrink: 0 }}>
+                      {["①","②","③","④"][oi]}
+                    </span>
+                    <span style={{ flex: 1 }}>{opt}</span>
+                    {isChecked && oi === q.answer && <span style={{ fontSize: 16 }}>✅</span>}
+                    {isChecked && oi === userAns && !isCorrect && oi !== q.answer && <span style={{ fontSize: 16 }}>❌</span>}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* SA input */}
+          {q.type === "sa" && (
+            <div style={{ padding: "10px 20px 18px", display: "flex", flexDirection: "column", gap: 8 }}>
+              <div style={{ fontSize: 11.5, color: "#475569" }}>힌트: {q.hint}</div>
+              <div style={{ display: "flex", gap: 8 }}>
+                <input
+                  value={isChecked ? (userAns || "") : saInput}
+                  onChange={e => { if (!isChecked) setSaInput(e.target.value); }}
+                  onKeyDown={e => e.key === "Enter" && handleSASubmit()}
+                  disabled={isChecked}
+                  placeholder="정답을 입력 후 Enter 또는 확인 버튼"
+                  style={{ flex: 1, padding: "10px 13px", borderRadius: 9, border: `1px solid ${isChecked ? (isCorrect ? "rgba(74,222,128,0.5)" : "rgba(248,113,113,0.5)") : "rgba(255,255,255,0.12)"}`, background: "rgba(255,255,255,0.04)", color: "#f1f5f9", fontSize: 13.5, fontFamily: "inherit", outline: "none" }}
+                />
+                {!isChecked && (
+                  <button onClick={handleSASubmit} disabled={saInput.trim() === ""}
+                    style={{ padding: "10px 18px", borderRadius: 9, border: "none", background: saInput.trim() ? "#6366f1" : "rgba(99,102,241,0.2)", color: saInput.trim() ? "#fff" : "#4c4f7a", cursor: saInput.trim() ? "pointer" : "default", fontWeight: 800, fontSize: 13, fontFamily: "inherit" }}>
+                    확인
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Explanation */}
+          {isChecked && (
+            <div style={{ padding: "12px 20px 16px", borderTop: "1px solid rgba(255,255,255,0.06)", background: isCorrect ? "rgba(74,222,128,0.04)" : "rgba(248,113,113,0.04)" }}>
+              {q.type === "sa" && !isCorrect && (
+                <div style={{ marginBottom: 6, fontSize: 13, color: "#fbbf24" }}>
+                  💡 정답: <strong>{q.answer[0]}</strong>
+                </div>
+              )}
+              {q.explain && <p style={{ margin: 0, color: "#94a3b8", fontSize: 12.5, lineHeight: 1.75 }}>{q.explain}</p>}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Navigation buttons */}
+      <div style={{ display: "flex", gap: 10, justifyContent: "space-between" }}>
+        <button onClick={() => goTo(idx - 1)} disabled={idx === 0}
+          style={{ padding: "10px 22px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.1)", background: "transparent", color: idx === 0 ? "#2d3f55" : "#94a3b8", cursor: idx === 0 ? "default" : "pointer", fontSize: 13, fontWeight: 700, fontFamily: "inherit" }}>
+          ← 이전
+        </button>
+
+        {idx < questions.length - 1 ? (
+          <button onClick={() => goTo(idx + 1)}
+            style={{ padding: "10px 26px", borderRadius: 10, border: "none", background: isChecked ? "#6366f1" : "rgba(99,102,241,0.2)", color: isChecked ? "#fff" : "#4c4f7a", cursor: isChecked ? "pointer" : "default", fontWeight: 800, fontSize: 13, fontFamily: "inherit", transition: "all 0.2s" }}>
+            다음 →
+          </button>
+        ) : (
+          <button onClick={() => {}} disabled style={{ padding: "10px 26px", borderRadius: 10, border: "none", background: "rgba(255,255,255,0.04)", color: "#2d3f55", fontSize: 13, fontFamily: "inherit" }}>
+            마지막 문제
+          </button>
+        )}
+      </div>
+
+      {/* Final score (when all answered) */}
+      {isDone && (
+        <div style={{ marginTop: 8, padding: 22, borderRadius: 16, textAlign: "center", background: correctCount >= 16 ? "rgba(74,222,128,0.07)" : correctCount >= 10 ? "rgba(251,191,36,0.07)" : "rgba(248,113,113,0.07)", border: `1px solid ${correctCount >= 16 ? "rgba(74,222,128,0.35)" : correctCount >= 10 ? "rgba(251,191,36,0.35)" : "rgba(248,113,113,0.35)"}` }}>
+          <div style={{ fontSize: 42, marginBottom: 6 }}>{correctCount >= 16 ? "🏆" : correctCount >= 10 ? "📚" : "💪"}</div>
+          <div style={{ fontSize: 32, fontWeight: 900, color: correctCount >= 16 ? "#4ade80" : correctCount >= 10 ? "#fbbf24" : "#f87171" }}>{correctCount} / {questions.length}점</div>
+          <div style={{ color: "#94a3b8", fontSize: 13, marginTop: 5 }}>
+            {correctCount >= 16 ? "훌륭합니다! Chapter 3을 완벽히 이해했습니다." : correctCount >= 10 ? "좋습니다! 틀린 문제를 복습해보세요." : "조금 더 학습이 필요합니다. 다시 도전해보세요!"}
+          </div>
+          <div style={{ display: "flex", gap: 16, justifyContent: "center", marginTop: 10, fontSize: 12, color: "#475569" }}>
+            <span>객관식 {questions.filter(x => x.type === "mc" && checked[x.id] && (x.type === "mc" ? answers[x.id] === x.answer : checkSA(answers[x.id] || "", x.answer))).length}/{mcCount}</span>
+            <span>단답형 {questions.filter(x => x.type === "sa" && checked[x.id] && checkSA(answers[x.id] || "", x.answer)).length}/{saCount}</span>
+          </div>
+          <button onClick={onRestart} style={{ marginTop: 14, padding: "9px 24px", borderRadius: 9, border: "none", background: "#6366f1", color: "#fff", cursor: "pointer", fontWeight: 800, fontSize: 13, fontFamily: "inherit" }}>
+            🔄 새 문제로 다시 풀기
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── MAIN APP ────────────────────────────────────────────────────────────────
+function App() {
+  const [tab, setTab] = useState("learn");
+  const [secIdx, setSecIdx] = useState(0);
+  const [questions, setQuestions] = useState([]);
+  const [submitted, setSubmitted] = useState(false);
+  const [score, setScore] = useState(null);
+
+  const startQuiz = useCallback(() => {
+    setQuestions(generateQuiz());
+    setSubmitted(false);
+    setScore(null);
+    setTab("quiz");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+
+  const handleMC = (qId, opt) => {
+    if (submitted) return;
+    setQuestions(prev => prev.map(q => q.id === qId ? { ...q, userAnswer: opt } : q));
+  };
+  const handleSA = (qId, val) => {
+    if (submitted) return;
+    setQuestions(prev => prev.map(q => q.id === qId ? { ...q, userAnswer: val } : q));
+  };
+  const handleSubmit = () => {
+    const c = questions.map(q => ({ ...q, checked: true, correct: q.type === "mc" ? q.userAnswer === q.answer : checkSA(q.userAnswer || "", q.answer) }));
+    setQuestions(c); setScore(c.filter(q => q.correct).length); setSubmitted(true);
+  };
+
+  // Injected global styles for sidebar transition
+  const sidebarWidth = 196;
+
+  return (
+    <div style={{ minHeight: "100vh", background: "#080f1e", fontFamily: "'Noto Sans KR', sans-serif", color: "#f1f5f9" }}>
+
+      {/* ── HEADER ── */}
+      <div style={{ background: "rgba(8,15,30,0.96)", borderBottom: "1px solid rgba(255,255,255,0.07)", padding: "0 20px", position: "sticky", top: 0, zIndex: 100, backdropFilter: "blur(12px)" }}>
+        <div style={{ maxWidth: 800, margin: "0 auto", display: "flex", alignItems: "center", height: 54, gap: 0 }}>
+
+          {/* Toggle button */}
+          <button
+            onClick={() => setSidebarOpen(o => !o)}
+            title={sidebarOpen ? "메뉴 숨기기" : "메뉴 보기"}
+            style={{
+              width: 36, height: 36, borderRadius: 9, border: "1px solid rgba(255,255,255,0.09)",
+              background: sidebarOpen ? "rgba(99,102,241,0.16)" : "rgba(255,255,255,0.04)",
+              color: sidebarOpen ? "#a5b4fc" : "#475569",
+              cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
+              fontSize: 17, flexShrink: 0, marginRight: 12,
+              transition: "background 0.25s, color 0.25s, transform 0.3s",
+              transform: sidebarOpen ? "rotate(0deg)" : "rotate(180deg)",
+            }}>
+            {/* Hamburger → Arrow icon via SVG */}
+            {sidebarOpen ? (
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                <rect y="2.5" width="16" height="1.8" rx="0.9" fill="currentColor"/>
+                <rect y="7.1" width="16" height="1.8" rx="0.9" fill="currentColor"/>
+                <rect y="11.7" width="16" height="1.8" rx="0.9" fill="currentColor"/>
+              </svg>
+            ) : (
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                <path d="M10 3L5 8L10 13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+            )}
+          </button>
+
+          {/* Title */}
+          <div style={{ display: "flex", alignItems: "center", gap: 9, flex: 1 }}>
+            <span style={{ fontSize: 20 }}>🏛️</span>
+            <span style={{ fontWeight: 800, fontSize: 15 }}>안정성 비율 — Stability Ratios</span>
+            <span style={{ fontSize: 10, color: "#64748b", background: "rgba(99,102,241,0.14)", border: "1px solid rgba(99,102,241,0.28)", borderRadius: 20, padding: "2px 8px" }}>Chapter 3</span>
+          </div>
+
+          {/* Tab buttons */}
+          <div style={{ display: "flex", gap: 3 }}>
+            {[{ id: "learn", label: "📖 학습" }, { id: "quiz", label: "✏️ 퀴즈" }].map(t => (
+              <button key={t.id} onClick={() => t.id === "quiz" ? startQuiz() : setTab("learn")}
+                style={{ padding: "5px 16px", borderRadius: 20, border: "none", cursor: "pointer", fontSize: 12, fontWeight: 700, background: tab === t.id ? "#6366f1" : "transparent", color: tab === t.id ? "#fff" : "#64748b", fontFamily: "inherit", transition: "background 0.2s" }}>
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* ── BODY ── */}
+      <div style={{ maxWidth: 800, margin: "0 auto", padding: "22px 14px" }}>
+
+        {/* ── LEARN ── */}
+        {tab === "learn" && (
+          <div style={{ display: "flex", gap: 18, alignItems: "start" }}>
+
+            {/* Sidebar with slide animation */}
+            <div style={{
+              flexShrink: 0,
+              width: sidebarOpen ? sidebarWidth : 0,
+              overflow: "hidden",
+              transition: "width 0.32s cubic-bezier(0.4,0,0.2,1)",
+            }}>
+              <div style={{
+                width: sidebarWidth,
+                position: "sticky", top: 66,
+                display: "flex", flexDirection: "column", gap: 3,
+                opacity: sidebarOpen ? 1 : 0,
+                transform: sidebarOpen ? "translateX(0)" : "translateX(-18px)",
+                transition: "opacity 0.28s ease, transform 0.32s cubic-bezier(0.4,0,0.2,1)",
+                pointerEvents: sidebarOpen ? "auto" : "none",
+              }}>
+                {LEARN_SECTIONS.map((s, i) => (
+                  <button key={s.id} onClick={() => setSecIdx(i)}
+                    style={{
+                      display: "flex", alignItems: "center", gap: 9,
+                      padding: "9px 12px", borderRadius: 9, border: "none",
+                      cursor: "pointer", textAlign: "left", whiteSpace: "nowrap",
+                      background: secIdx === i ? "rgba(99,102,241,0.18)" : "transparent",
+                      borderLeft: `3px solid ${secIdx === i ? "#6366f1" : "transparent"}`,
+                      color: secIdx === i ? "#a5b4fc" : "#475569",
+                      fontFamily: "inherit",
+                      transition: "background 0.18s, color 0.18s",
+                    }}>
+                    <span style={{ fontSize: 17 }}>{s.icon}</span>
+                    <span style={{ fontSize: 11.5, fontWeight: 700, lineHeight: 1.3 }}>{s.title}</span>
+                  </button>
+                ))}
+                <button onClick={startQuiz}
+                  style={{ marginTop: 10, padding: "9px 12px", borderRadius: 9, border: "none", cursor: "pointer", background: "linear-gradient(135deg, #6366f1, #8b5cf6)", color: "#fff", fontWeight: 800, fontSize: 12, fontFamily: "inherit", whiteSpace: "nowrap" }}>
+                  ✏️ 퀴즈 풀기 →
+                </button>
+              </div>
+            </div>
+
+            {/* Main content — stretches when sidebar collapses */}
+            <div style={{
+              flex: 1, minWidth: 0,
+              background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.07)",
+              borderRadius: 16, padding: 24,
+              transition: "all 0.32s cubic-bezier(0.4,0,0.2,1)",
+            }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 11, marginBottom: 22, paddingBottom: 16, borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
+                <span style={{ fontSize: 30 }}>{LEARN_SECTIONS[secIdx].icon}</span>
+                <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>{LEARN_SECTIONS[secIdx].title}</h2>
+              </div>
+              <LearnContent section={LEARN_SECTIONS[secIdx]} />
+              <div style={{ display: "flex", justifyContent: "space-between", marginTop: 24, paddingTop: 16, borderTop: "1px solid rgba(255,255,255,0.07)" }}>
+                <button onClick={() => setSecIdx(p => Math.max(0, p - 1))} disabled={secIdx === 0}
+                  style={{ padding: "7px 16px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.1)", background: "transparent", color: secIdx === 0 ? "#2d3f55" : "#94a3b8", cursor: secIdx === 0 ? "default" : "pointer", fontSize: 12, fontFamily: "inherit" }}>← 이전</button>
+                {secIdx < LEARN_SECTIONS.length - 1
+                  ? <button onClick={() => setSecIdx(p => p + 1)} style={{ padding: "7px 16px", borderRadius: 8, border: "none", background: "#6366f1", color: "#fff", cursor: "pointer", fontWeight: 700, fontSize: 12, fontFamily: "inherit" }}>다음 →</button>
+                  : <button onClick={startQuiz} style={{ padding: "7px 16px", borderRadius: 8, border: "none", background: "linear-gradient(135deg,#6366f1,#8b5cf6)", color: "#fff", cursor: "pointer", fontWeight: 800, fontSize: 12, fontFamily: "inherit" }}>✏️ 퀴즈 풀기 →</button>
+                }
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ── QUIZ ── */}
+        {tab === "quiz" && questions.length > 0 && (
+          <QuizSlider questions={questions} onRestart={startQuiz} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
